@@ -18,8 +18,16 @@ import {
   Spinner,
   noAutofillProps,
 } from '@forestar-be/ui';
-import { useAuth } from '@/lib/auth';
-import { getClient, isHttpError, mergeClients } from '@/lib/api';
+import {
+  CLIENT_FIELDS,
+  decodeClientProblem,
+  isClientConflict,
+  type ClientDetail,
+  type ClientField,
+  type ClientMergeResult,
+} from '@forestar-be/core/clients';
+import { isHttpError } from '@/lib/api';
+import { useClientsApi } from '@/lib/use-clients-api';
 import {
   preselectAllFields,
   resolveFieldValue,
@@ -27,12 +35,12 @@ import {
   type ClientMergeSide,
 } from '@/lib/client-merge';
 import { notifyError, notifySuccess } from '@/lib/notifications';
-import type { ClientDetail, ClientField } from '@/lib/types';
 import BackButton from '@/components/back-button';
 
 const FIELD_LABELS: Record<ClientField, string> = {
   firstName: 'Prénom',
   lastName: 'Nom',
+  company: 'Société',
   phone: 'Téléphone',
   email: 'Email',
   address: 'Adresse',
@@ -40,15 +48,33 @@ const FIELD_LABELS: Record<ClientField, string> = {
   city: 'Ville',
 };
 
-const FIELD_ORDER: ClientField[] = [
-  'firstName',
-  'lastName',
-  'phone',
-  'email',
-  'address',
-  'postalCode',
-  'city',
-];
+/** Tous les champs de coordonnées de la fiche, dans l'ordre commun (`core`). */
+const FIELD_ORDER: readonly ClientField[] = CLIENT_FIELDS;
+
+const count = (value: unknown): number =>
+  typeof value === 'number' ? value : 0;
+
+const plural = (n: number, one: string, many = `${one}s`) =>
+  `${n} ${n > 1 ? many : one}`;
+
+/** Ce que la fusion a repris, en une phrase : passages, factures, locations, bons, liens. */
+function describeMoved(result: ClientMergeResult): string {
+  const parts = [
+    plural(result.movedRepairs, 'fiche'),
+    plural(result.movedInvoices, 'facture'),
+    count(result.movedRentals) > 0 &&
+      plural(count(result.movedRentals), 'location'),
+    count(result.movedPurchaseOrders) > 0 &&
+      plural(
+        count(result.movedPurchaseOrders),
+        'bon de commande',
+        'bons de commande',
+      ),
+    count(result.movedLinks) > 0 &&
+      plural(count(result.movedLinks), 'lien Dolibarr', 'liens Dolibarr'),
+  ].filter(Boolean);
+  return `Clients fusionnés : ${parts.join(', ')} repris.`;
+}
 
 /** Coordonnées d'un client, réduites aux 7 champs de la fusion. */
 /** Nom, téléphone et n° : deux doublons portent souvent le même nom. */
@@ -88,7 +114,7 @@ interface MergeConflict {
  */
 export default function ClientMergeView() {
   const router = useRouter();
-  const auth = useAuth();
+  const api = useClientsApi();
   const searchParams = useSearchParams();
   const aId = Number(searchParams.get('a'));
   const bId = Number(searchParams.get('b'));
@@ -113,7 +139,7 @@ export default function ClientMergeView() {
   useEffect(() => {
     if (paramsInvalid) return;
     let cancelled = false;
-    Promise.all([getClient(auth.token, aId), getClient(auth.token, bId)])
+    Promise.all([api.get(aId), api.get(bId)])
       .then(([clientA, clientB]) => {
         if (cancelled) return;
         setA(clientA);
@@ -135,7 +161,7 @@ export default function ClientMergeView() {
     return () => {
       cancelled = true;
     };
-  }, [paramsInvalid, aId, bId, auth.token]);
+  }, [paramsInvalid, aId, bId, api]);
 
   // Choix du client gardé : son id survit. La présélection (D-29) se calcule
   // une seule fois, à ce moment précis — la valeur de ce client si elle est
@@ -209,24 +235,14 @@ export default function ClientMergeView() {
     setMerging(true);
     setConflict(null);
     try {
-      const result = await mergeClients(
-        auth.token,
-        loserId,
-        keepId,
-        mergedValues,
-      );
-      notifySuccess(
-        `Clients fusionnés : ${result.movedRepairs} fiche${result.movedRepairs > 1 ? 's' : ''} et ${result.movedInvoices} facture${result.movedInvoices > 1 ? 's' : ''} reprises.`,
-      );
+      const result = await api.merge(loserId, keepId, mergedValues);
+      notifySuccess(describeMoved(result));
       router.push(`/clients/${result.client.id}`);
     } catch (error) {
       console.error('Error merging clients:', error);
-      const data = isHttpError(error)
-        ? (error.data as
-            { code?: string; field?: 'phone' | 'email' } | undefined)
-        : undefined;
-      if (isHttpError(error) && error.status === 409 && data?.field) {
-        setConflict({ field: data.field, message: error.message });
+      const problem = decodeClientProblem(error);
+      if (isClientConflict(problem)) {
+        setConflict({ field: problem.field, message: problem.message });
         setConfirmOpen(false);
         setMerging(false);
         return;
@@ -306,9 +322,19 @@ export default function ClientMergeView() {
             <CardContent className="flex flex-col gap-1 text-sm text-muted-foreground">
               <span>{client.phone || '—'}</span>
               <span>{client.email || '—'}</span>
-              <div className="flex justify-between gap-2 border-t border-border pt-2">
-                <span>Passages :</span>
-                <span>{client.machineRepairs.length}</span>
+              <div className="flex flex-col gap-1 border-t border-border pt-2">
+                {[
+                  ['Passages', client.machineRepairs.length],
+                  ['Factures', client.serviceInvoices.length],
+                  ['Locations', client.machineRentals.length],
+                  ['Bons de commande', client.purchaseOrders.length],
+                  ['Liens Dolibarr', client.links.length],
+                ].map(([label, total]) => (
+                  <div key={label} className="flex justify-between gap-2">
+                    <span>{label} :</span>
+                    <span>{total}</span>
+                  </div>
+                ))}
               </div>
             </CardContent>
           </Card>
@@ -384,7 +410,7 @@ export default function ClientMergeView() {
         title="Fusionner ces deux clients"
         message={
           kept && other
-            ? `${describeClient(kept)} sera gardé, avec les coordonnées choisies ci-dessus ; ${describeClient(other)} disparaîtra. Ses fiches et factures seront reprises par le client gardé. Cette fusion est irréversible.`
+            ? `${describeClient(kept)} sera gardé, avec les coordonnées choisies ci-dessus ; ${describeClient(other)} disparaîtra. Ses passages, factures, locations, bons de commande et liens Dolibarr seront repris par le client gardé. Cette fusion est irréversible.`
             : ''
         }
         type="warning"

@@ -1,3 +1,5 @@
+import type { PublicClient } from '@forestar-be/core/clients';
+
 export type ReplacedPart = { name: string; price: number };
 
 export type ConfigElement = {
@@ -5,101 +7,19 @@ export type ConfigElement = {
   value: string;
 };
 
-/** Atelier R007 (D-26) — application qui a créé le client. */
-export type ClientOrigin =
-  | 'OPERATOR'
-  | 'SUPERVISOR'
-  | 'SERVICE_INVOICE'
-  | 'BACKFILL';
-
 /**
  * Atelier R007 (D-19) — le client porte seul les coordonnées. Une fiche ou
- * une facture de réparation pointe vers lui, jamais l'inverse.
+ * une facture de réparation pointe vers lui, jamais l'inverse. Le type, comme
+ * toute la logique des fiches client, vient de `@forestar-be/core/clients`
+ * (FORESTAR-248, D-22).
  */
-export interface Client {
-  id: number;
-  firstName: string;
-  lastName: string;
-  phone: string;
-  email: string;
-  address: string;
-  postalCode: string;
-  city: string;
-  origin: ClientOrigin;
-  createdAt: string;
-  updatedAt: string;
-}
+export type Client = PublicClient;
 
 /** Client tel que renvoyé dans la liste des fiches : coordonnées réduites. */
 export type ClientListRef = Pick<
-  Client,
+  PublicClient,
   'id' | 'firstName' | 'lastName' | 'phone'
 >;
-
-/** Champ de coordonnées d'un client, dans les deux sens du contrat serveur. */
-export type ClientField =
-  | 'firstName'
-  | 'lastName'
-  | 'phone'
-  | 'email'
-  | 'address'
-  | 'postalCode'
-  | 'city';
-
-/** `GET /supervisor/clients` (AC-01) : le client, avec ses passages. */
-export interface ClientSummary extends Client {
-  repairCount: number;
-  lastEntryDate: string | null;
-}
-
-/** `409 client_conflict` (AC-02, AC-05) : le champ en cause et le client existant. */
-export interface ClientConflict {
-  field: 'phone' | 'email';
-  client: Client;
-}
-
-/** Un passage du client, tel que listé par `GET /supervisor/clients/:id` (AC-02). */
-export interface ClientDetailRepair {
-  id: number;
-  entry_date: string;
-  exit_date: string | null;
-  archived_at: string | null;
-  state: string | null;
-  repair_or_maintenance: string;
-  machine_type_name: string | null;
-  brand_name: string | null;
-  robot_type_name: string | null;
-}
-
-/** Une facture du client, telle que listée par `GET /supervisor/clients/:id` (AC-09). */
-export interface ClientDetailInvoice {
-  id: number;
-  invoiceNumber: string;
-  status: ServiceInvoiceStatus;
-  createdAt: string;
-  totalTTC: number;
-  machineRepairId: number | null;
-}
-
-/** `GET /supervisor/clients/:id` (AC-02) : le client, ses passages et ses factures. */
-export interface ClientDetail extends Client {
-  machineRepairs: ClientDetailRepair[];
-  serviceInvoices: ClientDetailInvoice[];
-}
-
-/** `GET /supervisor/clients/duplicates` (AC-03) : une paire de clients au nom proche. */
-export interface ClientDuplicatePair {
-  a: ClientSummary;
-  b: ClientSummary;
-  sameName: boolean;
-}
-
-/** `POST /supervisor/clients/:id/merge` (AC-04) : le client survivant et ce qu'il a repris. */
-export interface MergeClientsResult {
-  client: Client;
-  movedRepairs: number;
-  movedInvoices: number;
-}
 
 export interface MachineRepair {
   id: number;
@@ -220,7 +140,10 @@ export type MachineRepairFromApi = Omit<
  * colonnes scalaires de la fiche (pas de relations, pas d'URL d'images). On
  * ne type que ce que l'atelier consomme réellement après l'appel.
  */
-export type MachineRepairArchiveResult = Pick<MachineRepair, 'id' | 'archived_at'>;
+export type MachineRepairArchiveResult = Pick<
+  MachineRepair,
+  'id' | 'archived_at'
+>;
 
 /** Filtre d'archivage transmis à `POST /supervisor/machine-repairs`. */
 export type ArchiveFilter = 'active' | 'archived' | 'all';

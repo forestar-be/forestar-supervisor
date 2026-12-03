@@ -58,11 +58,11 @@ import { useAppSelector } from '@/store/hooks';
 import {
   clientDraftFrom,
   diffClientDraft,
+  type ClientConflict,
   type ClientDraft,
-} from '@/lib/client-fields';
+} from '@forestar-be/core/clients';
 import type {
   Client,
-  ClientConflict,
   MachineRepair,
   MachineRepairFromApi,
   MachineRepairHandoverResult,
@@ -1742,7 +1742,6 @@ export function RepairPageClient() {
         <ChangeClientDialog
           open={isChangeClientOpen}
           onOpenChange={setIsChangeClientOpen}
-          token={auth.token}
           currentClientId={repair.client.id}
           onConfirm={handleChangeClientConfirm}
           loading={isChangingClient}

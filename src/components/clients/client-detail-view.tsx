@@ -1,36 +1,35 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { Pencil, Save, SearchX } from 'lucide-react';
+import { SearchX } from 'lucide-react';
+import { buildClientRecap, clientDisplayName } from '@forestar-be/core/clients';
+import { useClientDetail } from '@forestar-be/core/clients/react';
 import {
   Button,
   Card,
   CardContent,
   CardHeader,
   CardTitle,
+  ClientCoordinatesCard,
+  ClientEditDialog,
+  ClientRecapCards,
+  ClientSearchDialog,
   EmptyState,
   PageHeader,
   Spinner,
   StatusBadge,
 } from '@forestar-be/ui';
 import dayjs from '@/lib/dayjs';
-import { useAuth } from '@/lib/auth';
-import { getClient, isHttpError, updateClient } from '@/lib/api';
+import { useClientsApi } from '@/lib/use-clients-api';
 import { notifyError, notifySuccess } from '@/lib/notifications';
 import {
   formatCurrency,
   getInvoiceStatusLabel,
   getInvoiceStatusTone,
 } from '@/lib/invoice';
-import {
-  clientDraftFrom,
-  diffClientDraft,
-  type ClientDraft,
-} from '@/lib/client-fields';
-import type { ClientConflict, ClientDetail } from '@/lib/types';
-import { RepairField } from '@/components/repair/repair-field';
+import type { ServiceInvoiceStatus } from '@/lib/types';
 import BackButton from '@/components/back-button';
 
 const REPAIR_STATE_TONE: Record<
@@ -40,128 +39,40 @@ const REPAIR_STATE_TONE: Record<
   Terminé: 'success',
 };
 
+const formatDay = (value: string | null | undefined) =>
+  value ? dayjs(value).format('DD/MM/YYYY') : '—';
+
 /**
- * `/clients/[id]` (R009-S03, AC-02) : coordonnées modifiables du client et la
- * liste de ses passages. Même traitement du conflit que la carte client d'une
- * fiche (R009-S02, AC-05) : un 409 `client_conflict` sous le champ en cause,
- * avec un lien vers le client existant et « Fusionner avec ce client »
- * (construite par R009-S04).
+ * `/clients/[id]` (248-07, maquette « fiche client commune ») : les
+ * coordonnées avec leur crayon, le tableau détaillé des passages à l'atelier,
+ * les factures, puis une carte courte par autre domaine (locations, robots,
+ * boutique, Dolibarr) avec le lien vers son application. Le chargement, la
+ * modale de modification (un 409 `client_conflict` s'affiche sous le champ en
+ * cause, avec « Voir » et « Fusionner »), la recherche de « Fusionner avec une
+ * autre fiche » et les cartes viennent de `@forestar-be/core` et
+ * `@forestar-be/ui`.
  */
 export default function ClientDetailView() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const auth = useAuth();
+  const api = useClientsApi();
+  const detail = useClientDetail(api, Number(id));
+  const { client } = detail;
 
-  const [client, setClient] = useState<ClientDetail | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [notFound, setNotFound] = useState(false);
-
-  const [editable, setEditable] = useState(false);
-  const [draft, setDraft] = useState<ClientDraft | null>(null);
-  const [conflict, setConflict] = useState<ClientConflict | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [searching, setSearching] = useState(false);
 
   useEffect(() => {
-    let cancelled = false;
-    getClient(auth.token, Number(id))
-      .then((data) => {
-        if (cancelled) return;
-        setClient(data);
-      })
-      .catch((error: unknown) => {
-        if (cancelled) return;
-        console.error('Error fetching client:', error);
-        if (isHttpError(error) && error.status === 404) {
-          setNotFound(true);
-        } else {
-          notifyError(
-            "Une erreur s'est produite lors de la récupération du client",
-          );
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [id, auth.token]);
+    if (detail.error && !detail.notFound) notifyError(detail.error);
+  }, [detail.error, detail.notFound]);
 
-  const startEdit = () => {
-    if (!client) return;
-    setDraft(clientDraftFrom(client));
-    setConflict(null);
-    setEditable(true);
-  };
+  const cards = useMemo(
+    () =>
+      client ? buildClientRecap(client, { currentApp: 'supervisor' }) : [],
+    [client],
+  );
 
-  const handleDraftChange = (
-    event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
-  ) => {
-    const { name, value } = event.target;
-    setDraft((prev) => (prev ? { ...prev, [name]: value } : prev));
-    if (conflict && name === conflict.field) setConflict(null);
-  };
-
-  const handleSave = async () => {
-    if (!client || !draft) return;
-    const changed = diffClientDraft(draft, clientDraftFrom(client));
-    if (Object.keys(changed).length === 0) {
-      setEditable(false);
-      setDraft(null);
-      return;
-    }
-    setSaving(true);
-    setConflict(null);
-    try {
-      const updated = await updateClient(auth.token, client.id, changed);
-      setClient((prev) => (prev ? { ...prev, ...updated } : prev));
-      notifySuccess('Client mis à jour avec succès');
-      setEditable(false);
-      setDraft(null);
-    } catch (error) {
-      console.error('Error updating client:', error);
-      const data = isHttpError(error)
-        ? (error.data as Partial<ClientConflict & { code: string }> | undefined)
-        : undefined;
-      if (data?.code === 'client_conflict' && data.field && data.client) {
-        setConflict({ field: data.field, client: data.client });
-      } else {
-        notifyError(
-          isHttpError(error)
-            ? error.message
-            : "Une erreur s'est produite lors de la mise à jour du client",
-        );
-      }
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const renderConflict = (field: 'phone' | 'email') => {
-    if (!conflict || conflict.field !== field || !client) return undefined;
-    const name =
-      `${conflict.client.firstName} ${conflict.client.lastName}`.trim() ||
-      `n° ${conflict.client.id}`;
-    return (
-      <span className="flex flex-wrap items-center gap-x-2">
-        <span>
-          Un client a déjà {field === 'phone' ? 'ce téléphone' : 'cet email'} :{' '}
-          {name}.
-        </span>
-        <Link href={`/clients/${conflict.client.id}`} className="underline">
-          Voir ce client
-        </Link>
-        <Link
-          href={`/clients/fusionner?a=${client.id}&b=${conflict.client.id}`}
-          className="underline"
-        >
-          Fusionner avec ce client
-        </Link>
-      </span>
-    );
-  };
-
-  if (notFound) {
+  if (detail.notFound) {
     return (
       <EmptyState
         icon={SearchX}
@@ -171,7 +82,7 @@ export default function ClientDetailView() {
     );
   }
 
-  if (loading && !client) {
+  if (detail.loading && !client) {
     return (
       <div className="flex h-[60vh] items-center justify-center">
         <Spinner size="lg" label="Chargement du client…" />
@@ -181,102 +92,56 @@ export default function ClientDetailView() {
 
   if (!client) return null;
 
-  const displayField = (field: keyof ClientDraft): string =>
-    editable && draft ? draft[field] : (client[field] ?? '');
+  const mergeWith = (otherId: number) =>
+    router.push(`/clients/fusionner?a=${client.id}&b=${otherId}`);
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
       <BackButton fallback="/clients" />
 
       <PageHeader
-        title={`${client.firstName} ${client.lastName}`.trim() || 'Client'}
+        title={clientDisplayName(client) || 'Client'}
+        description={`Client n° ${client.id}`}
+        actions={
+          <Button variant="outline" onClick={() => setSearching(true)}>
+            Fusionner avec une autre fiche
+          </Button>
+        }
+      />
+
+      <ClientCoordinatesCard client={client} onEdit={() => setEditing(true)} />
+      <ClientEditDialog
+        client={editing ? client : null}
+        onClose={() => setEditing(false)}
+        clientHref={(otherId) => `/clients/${otherId}`}
+        onMerge={(otherId) => mergeWith(otherId)}
+        onSave={async (changes) => {
+          const updated = await api.update(client.id, changes);
+          detail.setClient({ ...client, ...updated });
+          notifySuccess('Client mis à jour avec succès');
+        }}
+      />
+      <ClientSearchDialog
+        open={searching}
+        onClose={() => setSearching(false)}
+        api={api}
+        excludeId={client.id}
+        title="Fusionner avec une autre fiche"
+        onPick={(other) => {
+          setSearching(false);
+          mergeWith(other.id);
+        }}
       />
 
       <Card>
-        <CardHeader className="flex items-center gap-2">
-          <CardTitle className="text-lg font-semibold">Coordonnées</CardTitle>
-          <button
-            type="button"
-            className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
-            disabled={saving}
-            onClick={() => (editable ? void handleSave() : startEdit())}
-            aria-label={editable ? 'Enregistrer' : 'Modifier'}
-          >
-            {editable ? (
-              <Save className="size-4" />
-            ) : (
-              <Pencil className="size-4" />
-            )}
-          </button>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          <div
-            className={
-              editable
-                ? 'grid grid-cols-1 items-end gap-3 sm:grid-cols-2'
-                : 'grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-2.5 sm:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)]'
-            }
-          >
-            <RepairField
-              label="Prénom"
-              name="firstName"
-              value={displayField('firstName')}
-              editable={editable}
-              onChange={handleDraftChange}
-            />
-            <RepairField
-              label="Nom"
-              name="lastName"
-              value={displayField('lastName')}
-              editable={editable}
-              onChange={handleDraftChange}
-            />
-            <RepairField
-              label="Adresse"
-              name="address"
-              value={displayField('address')}
-              editable={editable}
-              onChange={handleDraftChange}
-              className={editable ? 'sm:col-span-2' : undefined}
-            />
-            <RepairField
-              label="Code postal"
-              name="postalCode"
-              value={displayField('postalCode')}
-              editable={editable}
-              onChange={handleDraftChange}
-            />
-            <RepairField
-              label="Ville"
-              name="city"
-              value={displayField('city')}
-              editable={editable}
-              onChange={handleDraftChange}
-            />
-            <RepairField
-              label="Téléphone"
-              name="phone"
-              value={displayField('phone')}
-              editable={editable}
-              onChange={handleDraftChange}
-              error={renderConflict('phone')}
-            />
-            <RepairField
-              label="Email"
-              name="email"
-              value={displayField('email')}
-              editable={editable}
-              onChange={handleDraftChange}
-              className={editable ? 'sm:col-span-2' : undefined}
-              error={renderConflict('email')}
-            />
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
         <CardHeader>
-          <CardTitle className="text-lg font-semibold">Passages</CardTitle>
+          <CardTitle className="text-lg font-semibold">
+            Atelier{' '}
+            <span className="text-sm font-normal text-muted-foreground">
+              · {client.machineRepairs.length} passage
+              {client.machineRepairs.length > 1 ? 's' : ''}
+            </span>
+          </CardTitle>
         </CardHeader>
         <CardContent>
           {client.machineRepairs.length === 0 ? (
@@ -302,12 +167,10 @@ export default function ClientDetailView() {
                     >
                       <td className="px-2 py-2 font-medium">#{repair.id}</td>
                       <td className="px-2 py-2">
-                        {dayjs(repair.entry_date).format('DD/MM/YYYY')}
+                        {formatDay(repair.entry_date)}
                       </td>
                       <td className="px-2 py-2">
-                        {repair.exit_date
-                          ? dayjs(repair.exit_date).format('DD/MM/YYYY')
-                          : '—'}
+                        {formatDay(repair.exit_date)}
                       </td>
                       <td className="px-2 py-2">
                         {[repair.machine_type_name, repair.brand_name]
@@ -379,13 +242,17 @@ export default function ClientDetailView() {
                       </td>
                       <td className="px-2 py-2">
                         <StatusBadge
-                          tone={getInvoiceStatusTone(invoice.status)}
+                          tone={getInvoiceStatusTone(
+                            invoice.status as ServiceInvoiceStatus,
+                          )}
                         >
-                          {getInvoiceStatusLabel(invoice.status)}
+                          {getInvoiceStatusLabel(
+                            invoice.status as ServiceInvoiceStatus,
+                          )}
                         </StatusBadge>
                       </td>
                       <td className="px-2 py-2">
-                        {formatCurrency(invoice.totalTTC)}
+                        {formatCurrency(invoice.totalTTC ?? 0)}
                       </td>
                       <td className="px-2 py-2">
                         {invoice.machineRepairId ? (
@@ -408,6 +275,8 @@ export default function ClientDetailView() {
           )}
         </CardContent>
       </Card>
+
+      <ClientRecapCards cards={cards} />
     </div>
   );
 }

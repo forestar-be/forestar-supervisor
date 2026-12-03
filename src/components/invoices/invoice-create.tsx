@@ -5,21 +5,15 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
 import {
-  checkClient,
   createServiceInvoice,
   fetchRepairById,
-  getClient,
   isHttpError,
-  searchClients,
   searchRepairsForInvoice,
 } from '@/lib/api';
 import { notifyError, notifySuccess } from '@/lib/notifications';
-import type {
-  Client,
-  ClientConflict,
-  ClientSummary,
-  RepairForInvoice,
-} from '@/lib/types';
+import type { ClientConflict, ClientSummary } from '@forestar-be/core/clients';
+import type { Client, RepairForInvoice } from '@/lib/types';
+import { useClientsApi } from '@/lib/use-clients-api';
 import InvoiceForm, { type InvoiceFormData } from './invoice-form';
 import {
   Alert,
@@ -66,6 +60,7 @@ export default function InvoiceCreate() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { token } = useAuth();
+  const clientsApi = useClientsApi();
   const [saving, setSaving] = useState(false);
 
   const ficheParam = searchParams.get('fiche');
@@ -146,7 +141,8 @@ export default function InvoiceCreate() {
           console.error('Error fetching repair for invoice:', error);
         });
     } else if (clientParam) {
-      getClient(token, Number(clientParam))
+      clientsApi
+        .get(Number(clientParam))
         .then((client) => {
           setSelectedClient(client);
           setTab('client');
@@ -161,7 +157,7 @@ export default function InvoiceCreate() {
         });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token]);
+  }, [token, clientsApi]);
 
   const handleSearch = useCallback(
     (q: string) => {
@@ -213,7 +209,7 @@ export default function InvoiceCreate() {
       clientSearchTimeout.current = setTimeout(async () => {
         setSearchingClient(true);
         try {
-          const results = await searchClients(token, q.trim());
+          const results = await clientsApi.search(q.trim());
           setClientResults(results);
         } catch {
           setClientResults([]);
@@ -222,7 +218,7 @@ export default function InvoiceCreate() {
         }
       }, 300);
     },
-    [token],
+    [token, clientsApi],
   );
 
   const handleSelectClient = (client: ClientCoordinates) => {
@@ -304,9 +300,9 @@ export default function InvoiceCreate() {
   const handleSubmit = async (data: InvoiceFormData) => {
     if (data.clientId || data.machineRepairId) return createInvoice(data);
     setSaving(true);
-    let check: Awaited<ReturnType<typeof checkClient>> | null = null;
+    let check: Awaited<ReturnType<typeof clientsApi.check>> | null = null;
     try {
-      check = await checkClient(token, {
+      check = await clientsApi.check({
         firstName: data.clientFirstName,
         lastName: data.clientLastName,
         phone: data.clientPhone,

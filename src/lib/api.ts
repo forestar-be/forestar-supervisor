@@ -1,14 +1,13 @@
-import { createApiClient, isHttpError } from '@forestar-be/core';
+import {
+  createApiClient,
+  isHttpError,
+  type RequestOptions,
+} from '@forestar-be/core';
+import { createClientsApi, type ClientsApi } from '@forestar-be/core/clients';
 import type { LoginResponse } from '@forestar-be/core/auth';
 import { API_URL, getSessionClient, SSO_ENABLED } from './session';
 import type {
   ArchiveFilter,
-  Client,
-  ClientDetail,
-  ClientConflict,
-  ClientDuplicatePair,
-  ClientField,
-  ClientSummary,
   ConfigElement,
   DolibarrBankAccount,
   InstallationPreparationText,
@@ -16,7 +15,6 @@ import type {
   MachineRepairArchiveResult,
   MachineRepairHandoverResult,
   MachineRepairListItemFromApi,
-  MergeClientsResult,
   RelatedRepair,
   RepairForInvoice,
   ServiceInvoice,
@@ -62,6 +60,20 @@ function isGoogleReauthRequired(error: unknown): boolean {
   );
 }
 
+/** Renvoie vers la ré-autorisation Google quand l'API l'exige (403), puis relance l'erreur. */
+async function withGoogleReauth<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (error) {
+    if (isGoogleReauthRequired(error) && typeof window !== 'undefined') {
+      window.location.href = `/connection-google?redirect=${encodeURIComponent(
+        window.location.pathname,
+      )}`;
+    }
+    throw error;
+  }
+}
+
 /**
  * Adaptateur vers la signature positionnelle des fonctions d'endpoints.
  *
@@ -77,22 +89,15 @@ async function apiRequest<T = any>(
   headers: HeadersInit = { 'Content-Type': 'application/json' },
   stringifyBody = true,
 ): Promise<T> {
-  try {
-    return await client.request<T>(endpoint, {
+  return withGoogleReauth(() =>
+    client.request<T>(endpoint, {
       method,
       token: SSO_ENABLED ? undefined : token || undefined,
       body,
       headers,
       stringifyBody,
-    });
-  } catch (error) {
-    if (isGoogleReauthRequired(error) && typeof window !== 'undefined') {
-      window.location.href = `/connection-google?redirect=${encodeURIComponent(
-        window.location.pathname,
-      )}`;
-    }
-    throw error;
-  }
+    }),
+  );
 }
 
 // ── Authentification ──
@@ -251,64 +256,30 @@ export const printRepairTicketsAtCounter = (
 ): Promise<{ printed: true; jobId: string; durationMs: number }> =>
   apiRequest(`/supervisor/machine-repairs/${id}/ticket/print`, 'POST', token);
 
-// ── Clients (R007-S04, R009) ──
+// ── Clients (FORESTAR-248) ──
 
-/** `/clients` (AC-01) et « Changer de client » (AC-06) : recherche, sans requête = tous. */
-export const searchClients = (
-  token: string,
-  q = '',
-): Promise<ClientSummary[]> =>
-  apiRequest(
-    `/supervisor/clients${q ? `?q=${encodeURIComponent(q)}` : ''}`,
-    'GET',
-    token,
+/**
+ * API clients de l'atelier : la logique d'appel, les erreurs et les types
+ * viennent de `@forestar-be/core/clients`, le même pour tous les fronts. Le
+ * jeton suit la même règle que `apiRequest` : retiré en mode SSO, où le
+ * cookie fait foi. À mémoïser côté composant (`useClientsApi`).
+ */
+export const clientsApiFor = (token: string): ClientsApi =>
+  createClientsApi(
+    {
+      request: <T = unknown>(
+        endpoint: string,
+        options: RequestOptions = {},
+      ): Promise<T> =>
+        withGoogleReauth(() =>
+          client.request<T>(endpoint, {
+            ...options,
+            token: SSO_ENABLED ? undefined : token || undefined,
+          }),
+        ),
+    },
+    '/supervisor/clients',
   );
-
-/**
- * Contrôle avant la création d'un client (R007-AC-03) : `conflicts` bloque
- * (même téléphone ou même email), `similar` suggère seulement (nom proche).
- */
-export const checkClient = (
-  token: string,
-  data: Partial<Record<ClientField, string>>,
-): Promise<{ conflicts: ClientConflict[]; similar: ClientSummary[] }> =>
-  apiRequest('/supervisor/clients/check', 'POST', token, data);
-
-/** `/clients/[id]` (AC-02) : coordonnées, passages et factures du client. */
-export const getClient = (token: string, id: number): Promise<ClientDetail> =>
-  apiRequest(`/supervisor/clients/${id}`, 'GET', token);
-
-/** Modification des coordonnées (AC-02) : `409 client_conflict` en cas de conflit. */
-export const updateClient = (
-  token: string,
-  id: number,
-  data: Partial<Record<ClientField, string>>,
-): Promise<Client> =>
-  apiRequest(`/supervisor/clients/${id}`, 'PATCH', token, data);
-
-/** Doublons probables (AC-03) : paires de clients au nom proche. */
-export const getClientDuplicates = (
-  token: string,
-): Promise<ClientDuplicatePair[]> =>
-  apiRequest('/supervisor/clients/duplicates', 'GET', token);
-
-/**
- * Fusion (AC-04, D-29) : `loserId` disparaît dans `intoId`. Sans `values`, le
- * survivant garde ses valeurs et complète ses champs vides par celles de
- * l'autre. Avec `values` (choix par champ de l'écran de fusion), le survivant
- * reçoit exactement ces valeurs ; un conflit avec un tiers répond
- * `409 client_conflict`, rien n'est changé.
- */
-export const mergeClients = (
-  token: string,
-  loserId: number,
-  intoId: number,
-  values?: Partial<Record<ClientField, string>>,
-): Promise<MergeClientsResult> =>
-  apiRequest(`/supervisor/clients/${loserId}/merge`, 'POST', token, {
-    intoId,
-    ...(values ? { values } : {}),
-  });
 
 // ── Référentiels ──
 

@@ -1,4 +1,4 @@
-import type { ClientField } from './types';
+import type { ClientField } from '@forestar-be/core/clients';
 
 /**
  * Fusion de clients, choix par champ (R009-S04, D-29). Logique pure, sans

@@ -5,7 +5,7 @@ import {
   preselectMergeChoice,
   resolveFieldValue,
 } from './client-merge';
-import type { ClientField } from './types';
+import type { ClientField } from '@forestar-be/core/clients';
 
 describe('isMeaningfulValue (D-28)', () => {
   it('rejette le vide, les espaces et la ponctuation seule', () => {
