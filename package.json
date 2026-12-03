@@ -17,8 +17,8 @@
     "format:fix": "prettier \"src/**/*.{ts,tsx,css}\" --write"
   },
   "dependencies": {
-    "@forestar-be/core": "^0.8.3",
-    "@forestar-be/ui": "^0.12.3",
+    "@forestar-be/core": "^0.8.4",
+    "@forestar-be/ui": "^0.12.4",
     "@react-pdf/renderer": "^4.9.0",
     "@reduxjs/toolkit": "^2.12.0",
     "browser-image-compression": "^2.0.2",
