@@ -11,10 +11,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@forestar-be/ui';
-import { getClientDuplicates, isHttpError } from '@/lib/api';
-import { useAuth } from '@/lib/auth';
+import type { ClientDuplicatePair } from '@forestar-be/core/clients';
+import { isHttpError } from '@/lib/api';
+import { useClientsApi } from '@/lib/use-clients-api';
 import { notifyError } from '@/lib/notifications';
-import type { ClientDuplicatePair } from '@/lib/types';
 
 type PairClient = ClientDuplicatePair['a'];
 
@@ -30,14 +30,15 @@ const describe = (client: PairClient) =>
  * Chaque paire ouvre la fusion (AC-04, `/clients/fusionner`).
  */
 export function DuplicatesBanner() {
-  const auth = useAuth();
+  const api = useClientsApi();
   const router = useRouter();
   const [pairs, setPairs] = useState<ClientDuplicatePair[] | null>(null);
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    getClientDuplicates(auth.token)
+    api
+      .duplicates()
       .then((data) => {
         if (!cancelled) setPairs(data);
       })
@@ -53,7 +54,7 @@ export function DuplicatesBanner() {
     return () => {
       cancelled = true;
     };
-  }, [auth.token]);
+  }, [api]);
 
   if (!pairs || pairs.length === 0) return null;
 
