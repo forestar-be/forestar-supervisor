@@ -18,8 +18,8 @@ import { useClientsApi } from '@/lib/use-clients-api';
 import BackButton from '@/components/back-button';
 
 /**
- * `/clients/a-verifier` (248-07) : les coordonnées reçues de la caisse, du
- * site, de la boutique ou de Dolibarr qui demandent une décision. Le tableau,
+ * `/clients/a-verifier` (248-07) : les coordonnées reçues du site, de la
+ * boutique ou de Dolibarr qui demandent une décision. Le tableau,
  * les filtres et la modale « Traiter » viennent de `@forestar-be/ui` ; les cas
  * (libellés, mode de traitement) de `@forestar-be/core/clients`. L'atelier ne
  * fait que charger la liste d'un état et appliquer la décision choisie.
@@ -64,6 +64,21 @@ export default function ClientsToReviewView() {
     return () => controller.abort();
   }, [api, status, version]);
 
+  async function reopen(row: ClientReviewRow) {
+    try {
+      await api.reopenReview(row.id);
+      notifySuccess('Entrée rouverte');
+      setVersion((current) => current + 1);
+    } catch (error) {
+      console.error('Error reopening client review:', error);
+      notifyError(
+        isHttpError(error)
+          ? error.message
+          : "L'entrée n'a pas pu être rouverte",
+      );
+    }
+  }
+
   const loading = loaded?.status !== status || loaded.version !== version;
   const reviews = loaded?.reviews;
 
@@ -87,6 +102,7 @@ export default function ClientsToReviewView() {
         status={status}
         onStatusChange={setStatus}
         onProcess={(row: ClientReviewRow) => setProcessing(row.review)}
+        onReopen={(row: ClientReviewRow) => void reopen(row)}
         loading={loading}
       />
       <ClientReviewDialog
