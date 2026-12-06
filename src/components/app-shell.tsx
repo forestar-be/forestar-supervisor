@@ -11,8 +11,11 @@ import {
   Settings,
   Users,
 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import {
   AppShell as SharedAppShell,
+  ClientsToReviewBadge,
   ThemeToggle,
   type AppShellNavItem,
 } from '@forestar-be/ui';
@@ -20,6 +23,7 @@ import AppMenu from '@/components/AppMenu';
 import AccountMenu from '@/components/AccountMenu';
 import { useAuth } from '@/lib/auth';
 import { useTrackInAppHistory } from '@/lib/in-app-history';
+import { useClientsApi } from '@/lib/use-clients-api';
 
 const navItems: AppShellNavItem[] = [
   { href: '/', label: 'Accueil', icon: Home },
@@ -50,6 +54,29 @@ const logo = (
   </>
 );
 
+/**
+ * Nombre de clients à vérifier (FORESTAR-248), relu à chaque changement de
+ * page : la pastille du bouton « Clients ». Silencieux (0) en cas d'échec.
+ */
+function useClientsToReview(): number {
+  const api = useClientsApi();
+  const pathname = usePathname();
+  const [open, setOpen] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    api
+      .countOpenReviews({ signal: controller.signal })
+      .then((count) => {
+        if (!controller.signal.aborted) setOpen(count);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setOpen(0);
+      });
+    return () => controller.abort();
+  }, [api, pathname]);
+  return open;
+}
+
 /** L'accueil ne doit pas rester actif sur toutes les pages. */
 const isItemActive = (item: { href: string }, pathname: string) =>
   item.href === '/'
@@ -59,6 +86,12 @@ const isItemActive = (item: { href: string }, pathname: string) =>
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const { logOut, ssoEnabled } = useAuth();
   useTrackInAppHistory();
+  const clientsToReview = useClientsToReview();
+  const items = navItems.map((item) =>
+    item.href === '/clients' && clientsToReview > 0
+      ? { ...item, badge: <ClientsToReviewBadge count={clientsToReview} /> }
+      : item,
+  );
 
   const header = (
     <>
@@ -69,7 +102,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <SharedAppShell
-      navItems={navItems}
+      navItems={items}
       brand={{ title: 'Atelier', logo, href: '/' }}
       onLogout={logOut}
       // Sans slot, AppShell affiche son bouton de déconnexion : c'est le

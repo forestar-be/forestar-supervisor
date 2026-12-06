@@ -12,11 +12,11 @@ importers:
   .:
     dependencies:
       '@forestar-be/core':
-        specifier: ^0.8.4
-        version: 0.8.4(next@16.4.6(@babel/core@7.29.7)(@types/node@22.20.4)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+        specifier: ^0.9.0
+        version: 0.9.0(next@16.4.6(@babel/core@7.29.7)(@types/node@22.20.4)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@forestar-be/ui':
-        specifier: ^0.12.4
-        version: 0.12.4(@date-fns/tz@1.5.0)(@forestar-be/core@0.8.4(next@16.4.6(@babel/core@7.29.7)(@types/node@22.20.4)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@types/prop-types@15.7.14)(@types/react@19.3.0)(date-fns@4.4.0)(lucide-react@1.47.0(react@19.3.0))(next@16.4.6(@babel/core@7.29.7)(@types/node@22.20.4)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(prop-types@15.8.1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+        specifier: ^0.13.0
+        version: 0.13.0(@date-fns/tz@1.5.0)(@forestar-be/core@0.9.0(next@16.4.6(@babel/core@7.29.7)(@types/node@22.20.4)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@types/prop-types@15.7.14)(@types/react@19.3.0)(date-fns@4.4.0)(lucide-react@1.47.0(react@19.3.0))(next@16.4.6(@babel/core@7.29.7)(@types/node@22.20.4)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(prop-types@15.8.1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@react-pdf/renderer':
         specifier: ^4.9.0
         version: 4.9.0(react@19.3.0)
@@ -374,17 +374,17 @@ packages:
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
 
-  '@forestar-be/core@0.8.4':
-    resolution: {integrity: sha512-UdZnR7YNu6UndLXtI80IS7C6g/P0p4HKm4KFBMuu0dHkaICsAugB4P7BBpN+kWAv4EyOPGnCq0XC37Zl7JZR4w==, tarball: https://npm.pkg.github.com/download/@forestar-be/core/0.8.4/2f0079bad87b9b1688ac299cfde854a0836ef029}
+  '@forestar-be/core@0.9.0':
+    resolution: {integrity: sha512-y72tmKOdts0sbqzGv9gPkrBsGE5HZht4k8Lzl09JrOf7gOwyR8GA0zrNiv1zm0s0Z+38ICU+faAZsLuKdG+fsQ==, tarball: https://npm.pkg.github.com/download/@forestar-be/core/0.9.0/c888b577b67c92c2aa42fd70050245fd85c026dd}
     peerDependencies:
       next: '>=15'
       react: '>=18'
       react-dom: '>=18'
 
-  '@forestar-be/ui@0.12.4':
-    resolution: {integrity: sha512-lijtPPpL5Z7Xe1W/Q0cdPdcmOfmIbkTI6IAbtOA40TI13ssFBJe6ZTPl92GSfXFvJcm9jWlNhS5VgUQB1zYoBw==, tarball: https://npm.pkg.github.com/download/@forestar-be/ui/0.12.4/d85c47d7e4e1cbcd01fa50366c2a2fd37cea6b4c}
+  '@forestar-be/ui@0.13.0':
+    resolution: {integrity: sha512-Ae0LYnAuRz19YmoLyJwWCZjyBaW/nZdWFR1RlCl3BSmG3u8LXHitnuu4Jo8ut+jwWH/BFtZss4CHjkZRUXyFog==, tarball: https://npm.pkg.github.com/download/@forestar-be/ui/0.13.0/bb82f298d7e476bcac5349d298a001cdaf3ef580}
     peerDependencies:
-      '@forestar-be/core': '>=0.8.4'
+      '@forestar-be/core': '>=0.9.0'
       date-fns: '>=4'
       lucide-react: '>=1'
       next: '>=15'
@@ -3449,19 +3449,19 @@ snapshots:
 
   '@floating-ui/utils@0.2.12': {}
 
-  '@forestar-be/core@0.8.4(next@16.4.6(@babel/core@7.29.7)(@types/node@22.20.4)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
+  '@forestar-be/core@0.9.0(next@16.4.6(@babel/core@7.29.7)(@types/node@22.20.4)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
     dependencies:
       next: 16.4.6(@babel/core@7.29.7)(@types/node@22.20.4)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       react: 19.3.0
       react-dom: 19.3.0(react@19.3.0)
 
-  '@forestar-be/ui@0.12.4(@date-fns/tz@1.5.0)(@forestar-be/core@0.8.4(next@16.4.6(@babel/core@7.29.7)(@types/node@22.20.4)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@types/prop-types@15.7.14)(@types/react@19.3.0)(date-fns@4.4.0)(lucide-react@1.47.0(react@19.3.0))(next@16.4.6(@babel/core@7.29.7)(@types/node@22.20.4)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(prop-types@15.8.1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
+  '@forestar-be/ui@0.13.0(@date-fns/tz@1.5.0)(@forestar-be/core@0.9.0(next@16.4.6(@babel/core@7.29.7)(@types/node@22.20.4)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@types/prop-types@15.7.14)(@types/react@19.3.0)(date-fns@4.4.0)(lucide-react@1.47.0(react@19.3.0))(next@16.4.6(@babel/core@7.29.7)(@types/node@22.20.4)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(prop-types@15.8.1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
     dependencies:
       '@base-ui/react': 1.9.0(@date-fns/tz@1.5.0)(@types/react@19.3.0)(date-fns@4.4.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@dnd-kit/core': 6.3.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@dnd-kit/sortable': 10.0.0(@dnd-kit/core@6.3.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
       '@dnd-kit/utilities': 3.2.2(react@19.3.0)
-      '@forestar-be/core': 0.8.4(next@16.4.6(@babel/core@7.29.7)(@types/node@22.20.4)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@forestar-be/core': 0.9.0(next@16.4.6(@babel/core@7.29.7)(@types/node@22.20.4)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@tanstack/react-table': 8.21.3(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       class-variance-authority: 0.7.1
       clsx: 2.1.1
