@@ -14,7 +14,7 @@ import {
 import type { ClientDuplicatePair } from '@forestar-be/core/clients';
 import { isHttpError } from '@/lib/api';
 import { useClientsApi } from '@/lib/use-clients-api';
-import { notifyError } from '@/lib/notifications';
+import { notifyError, notifySuccess } from '@/lib/notifications';
 
 type PairClient = ClientDuplicatePair['a'];
 
@@ -27,13 +27,15 @@ const describe = (client: PairClient) =>
 /**
  * R009-S04 (AC-03) — encart « Doublons probables » en tête de `/clients` :
  * les paires de clients au nom proche (`GET /supervisor/clients/duplicates`).
- * Chaque paire ouvre la fusion (AC-04, `/clients/fusionner`).
+ * Chaque paire ouvre la fusion (AC-04, `/clients/fusionner`) ou s'écarte
+ * (« Pas la même personne », `POST /supervisor/clients/duplicates/dismiss`).
  */
 export function DuplicatesBanner() {
   const api = useClientsApi();
   const router = useRouter();
   const [pairs, setPairs] = useState<ClientDuplicatePair[] | null>(null);
   const [open, setOpen] = useState(false);
+  const [dismissing, setDismissing] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -63,6 +65,27 @@ export function DuplicatesBanner() {
     router.push(`/clients/fusionner?a=${pair.a.id}&b=${pair.b.id}`);
   };
 
+  /** « Pas la même personne » : la paire est mémorisée et sort de la liste. */
+  const dismissPair = async (pair: ClientDuplicatePair) => {
+    const key = `${pair.a.id}-${pair.b.id}`;
+    setDismissing(key);
+    try {
+      await api.dismissDuplicate(pair.a.id, pair.b.id);
+      setPairs((current) =>
+        (current ?? []).filter((p) => `${p.a.id}-${p.b.id}` !== key),
+      );
+      notifySuccess('Paire écartée : elle ne sera plus proposée.');
+    } catch (error: unknown) {
+      notifyError(
+        isHttpError(error)
+          ? error.message
+          : "La paire n'a pas pu être écartée. Réessayez.",
+      );
+    } finally {
+      setDismissing(null);
+    }
+  };
+
   const count = pairs.length;
 
   return (
@@ -83,36 +106,43 @@ export function DuplicatesBanner() {
         </Button>
       </div>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>Doublons probables</DialogTitle>
             <DialogDescription>
-              Choisissez une paire pour comparer les deux clients et décider
-              quoi garder.
+              Comparez une paire pour fusionner les deux fiches, ou écartez-la
+              si ce sont deux personnes : elle ne reviendra plus.
             </DialogDescription>
           </DialogHeader>
-          <ul className="flex flex-col gap-2">
+          <ul className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto">
             {pairs.map((pair) => (
-              <li key={`${pair.a.id}-${pair.b.id}`}>
-                <button
-                  type="button"
-                  className="flex w-full items-center gap-3 rounded-lg border px-3 py-2 text-left text-sm transition-colors hover:border-primary/50 hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-                  onClick={() => openPair(pair)}
-                >
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="font-medium">{describe(pair.a)}</span>
-                    <span className="font-medium">{describe(pair.b)}</span>
-                    {pair.sameName && (
-                      <span className="text-xs text-muted-foreground">
-                        Même nom
-                      </span>
-                    )}
-                  </span>
-                  <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-primary">
+              <li
+                key={`${pair.a.id}-${pair.b.id}`}
+                className="flex flex-col gap-1.5 rounded-lg border px-3 py-2 text-sm sm:flex-row sm:items-center sm:gap-3"
+              >
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="font-medium">{describe(pair.a)}</span>
+                  <span className="font-medium">{describe(pair.b)}</span>
+                  {pair.sameName && (
+                    <span className="text-xs text-muted-foreground">
+                      Même nom
+                    </span>
+                  )}
+                </span>
+                <span className="flex shrink-0 gap-2">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={dismissing === `${pair.a.id}-${pair.b.id}`}
+                    onClick={() => void dismissPair(pair)}
+                  >
+                    Pas la même personne
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => openPair(pair)}>
                     Comparer
                     <ChevronRight className="size-4" />
-                  </span>
-                </button>
+                  </Button>
+                </span>
               </li>
             ))}
           </ul>
