@@ -21,6 +21,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
 }));
 vi.mock('@/store/hooks', () => ({
+  useAppDispatch: () => vi.fn(),
   useAppSelector: () => ({
     brands: [],
     repairerNames: [],
@@ -138,7 +139,13 @@ it.each([false, true])(
       ...fixture,
       hivernage,
       replaced_part_list: [
-        { quantity: 2, replacedPart: { name: 'Lame', price: 10 } },
+        {
+          id: 1,
+          name: 'Lame',
+          unitPrice: 10,
+          quantity: 2,
+          catalogPartName: 'Lame',
+        },
       ],
     };
     api.fetchRepairById.mockResolvedValueOnce(initial).mockResolvedValue(saved);

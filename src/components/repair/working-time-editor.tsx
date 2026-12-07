@@ -2,7 +2,7 @@
 
 import { Play, RotateCcw, Square } from 'lucide-react';
 import { Button, Input } from '@forestar-be/ui';
-import { getFormattedWorkingTime } from '@/lib/single-repair';
+import { getFormattedWorkingTime } from '@forestar-be/core/atelier';
 import type { ManualTimeField } from '@/lib/single-repair';
 
 interface WorkingTimeEditorProps {
