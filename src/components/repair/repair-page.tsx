@@ -54,7 +54,8 @@ import {
   COUNTER_PRINT_SUCCESS_MESSAGE,
   describeCounterPrintError,
 } from '@/lib/counter-print';
-import { useAppSelector } from '@/store/hooks';
+import { fetchConfigAsync } from '@/store/configSlice';
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import {
   clientDraftFrom,
   diffClientDraft,
@@ -62,19 +63,24 @@ import {
   type ClientDraft,
 } from '@forestar-be/core/clients';
 import type {
-  Client,
   MachineRepair,
   MachineRepairFromApi,
   MachineRepairHandoverResult,
   ServiceInvoiceStatus,
+  RepairPart,
+  ReplacedPart,
 } from '@/lib/types';
 import {
-  computeManualWorkingTime,
-  diffRepairFields,
+  findDuplicateRepairPartName,
   getSuffixPrice,
   getTotalPrice,
   getTotalPriceParts,
   getWorkingTimePrice,
+  type RepairPartLine,
+} from '@forestar-be/core/atelier';
+import {
+  computeManualWorkingTime,
+  diffRepairFields,
   type ManualTimeField,
 } from '@/lib/single-repair';
 import { CounterPrintFailedDialog } from './counter-print-failed-dialog';
@@ -88,6 +94,11 @@ import { RelatedRepairsButton } from './related-repairs-dialog';
 import { HandoverDialog } from './handover-dialog';
 import { WorkingTimeEditor } from './working-time-editor';
 import { ReplacedPartsSection } from './replaced-parts-section';
+import {
+  catalogRepairPartDraft,
+  repairPartChanges,
+  repairPartKey,
+} from './repair-parts';
 import { PhotosSection } from './photos-section';
 import { CallHistoryDialog } from './call-history-dialog';
 import {
@@ -134,6 +145,7 @@ export function RepairPageClient() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const auth = useAuth();
+  const dispatch = useAppDispatch();
 
   const [repair, setRepair] = useState<MachineRepair | null>(null);
   const [initialRepair, setInitialRepair] = useState<MachineRepair | null>(
@@ -327,9 +339,7 @@ export function RepairPageClient() {
     setIsSavingClient(true);
     setClientConflict(null);
     try {
-      const updated = (await updateRepair(auth.token, id, {
-        client: changed,
-      })) as { client: Client };
+      const updated = await updateRepair(auth.token, id, { client: changed });
       setRepair((prev) => (prev ? { ...prev, client: updated.client } : prev));
       setInitialRepair((prev) =>
         prev ? { ...prev, client: updated.client } : prev,
@@ -394,7 +404,7 @@ export function RepairPageClient() {
       ...data,
       ...(confirmation ? { storageTransition: confirmation } : {}),
     });
-    // PATCH returns the scalar fields only; GET supplies parts, client and images.
+    // GET supplies the image URLs, dates and client repair count.
     const saved = mapRepairFromApi(await fetchRepairById(id, auth.token));
     setRepair(saved);
     setInitialRepair(saved);
@@ -415,6 +425,12 @@ export function RepairPageClient() {
       repairData as unknown as Record<string, unknown>,
       initialRepairData as unknown as Record<string, unknown>,
     );
+    if ('replaced_part_list' in data) {
+      data.replaced_part_list = repairPartChanges(
+        repairData.replaced_part_list,
+        initialRepairData.replaced_part_list,
+      );
+    }
     try {
       if ('state' in data || 'hivernage' in data) {
         const preview = await previewRepairStorageTransition(
@@ -519,7 +535,7 @@ export function RepairPageClient() {
   };
 
   const toggleEditableSection = (section: EditableSection) => {
-    if (readOnly) return;
+    if (readOnly || savingRepair.current || pendingTransition) return;
     const isSectionEditable = !editableSections[section];
     setEditableSections((prev) => ({ ...prev, [section]: isSectionEditable }));
     if (!isSectionEditable && repair && initialRepair) {
@@ -579,49 +595,110 @@ export function RepairPageClient() {
   };
 
   const handleReplacedPartsSelectionChange = (names: string[]) => {
-    if (!repair) return;
-    try {
-      const newList = names.map((name) => {
-        const part = replacedParts.find((p) => p.name === name);
-        if (!part) {
-          throw new Error(`Pièce ${name} non trouvée`);
-        }
-        return {
-          quantity:
-            repair.replaced_part_list.find((p) => p.replacedPart.name === name)
-              ?.quantity || 1,
-          replacedPart: part,
-        };
-      });
-      setRepair({ ...repair, replaced_part_list: newList });
-    } catch (error) {
-      console.error(error);
-      notifyError((error as Error).message);
+    if (!repair || readOnly || savingRepair.current) return;
+    const selected = new Set(names);
+    const retained = repair.replaced_part_list.filter(
+      ({ catalogPartName }) =>
+        catalogPartName === null || selected.has(catalogPartName),
+    );
+    const present = new Set(
+      retained.map(({ catalogPartName }) => catalogPartName),
+    );
+    const added = replacedParts
+      .filter(({ name }) => selected.has(name) && !present.has(name))
+      .map((part) => catalogRepairPartDraft(part));
+    const next = [...retained, ...added];
+    const duplicate = findDuplicateRepairPartName(next);
+    if (duplicate !== null) {
+      notifyError(`La pièce « ${duplicate} » figure déjà sur la fiche.`);
+      return;
     }
+    setRepair({ ...repair, replaced_part_list: next });
   };
 
-  const handleDeleteReplacedPart = (name: string) => {
-    if (!repair || !initialRepair) return;
-    const newList = repair.replaced_part_list.filter(
-      (part) => part.replacedPart.name !== name,
+  async function persistPartList(lines: RepairPart[], refreshCatalog = false) {
+    if (!initialRepair || readOnly || savingRepair.current || pendingTransition)
+      return false;
+    savingRepair.current = true;
+    setLoading(true);
+    try {
+      const { replaced_part_list } = await updateRepair(auth.token, id, {
+        replaced_part_list: repairPartChanges(
+          lines,
+          initialRepair.replaced_part_list,
+        ),
+      });
+      setRepair((current) => current && { ...current, replaced_part_list });
+      setInitialRepair(
+        (current) => current && { ...current, replaced_part_list },
+      );
+      if (refreshCatalog) void dispatch(fetchConfigAsync(auth.token));
+      toast.success('Fiche mise à jour avec succès', {
+        id: 'successUpdateSingleRepair',
+      });
+      return true;
+    } catch (error) {
+      notifyError(
+        isHttpError(error)
+          ? error.message
+          : 'Mise à jour impossible. Réessayez.',
+      );
+      if (archivedConflictMessage(error)) await reloadRepairAfterConflict();
+      return false;
+    } finally {
+      savingRepair.current = false;
+      setLoading(false);
+    }
+  }
+
+  const handleDeleteReplacedPart = (part: RepairPart) => {
+    if (!repair) return;
+    void persistPartList(
+      repair.replaced_part_list.filter(
+        (line) => repairPartKey(line) !== repairPartKey(part),
+      ),
     );
-    const newRepair = { ...repair, replaced_part_list: newList };
-    setRepair(newRepair);
-    void handleUpdate(newRepair, initialRepair);
   };
+
+  function withPart(next: RepairPart, current?: RepairPart) {
+    if (!repair) return [];
+    return current
+      ? repair.replaced_part_list.map((line) =>
+          repairPartKey(line) === repairPartKey(current) ? next : line,
+        )
+      : [...repair.replaced_part_list, next];
+  }
 
   const handleUpdateReplacedPartQuantity = (
-    part: MachineRepair['replaced_part_list'][number],
+    part: RepairPart,
     quantity: number,
   ) => {
-    if (!repair || !initialRepair) return;
-    const newList = repair.replaced_part_list.map((p) =>
-      p.replacedPart.name === part.replacedPart.name ? { ...p, quantity } : p,
-    );
-    const newRepair = { ...repair, replaced_part_list: newList };
-    setRepair(newRepair);
-    void handleUpdate(newRepair, initialRepair);
+    if (!repair || quantity === part.quantity) return;
+    void persistPartList(withPart({ ...part, quantity }, part));
   };
+
+  const handleSaveUniquePart = (
+    part: RepairPartLine,
+    addToCatalog: boolean,
+    existing?: RepairPart,
+  ) => {
+    const next = existing
+      ? { ...existing, ...part }
+      : {
+          ...part,
+          key: crypto.randomUUID(),
+          catalogPartName: null,
+          addToCatalog,
+        };
+    return persistPartList(withPart(next, existing), addToCatalog);
+  };
+
+  const handlePickCatalogPart = (
+    part: ReplacedPart,
+    quantity: number,
+    existing?: RepairPart,
+  ) =>
+    persistPartList(withPart(catalogRepairPartDraft(part, quantity), existing));
 
   const handleManualTimeChange = (field: ManualTimeField, value: string) => {
     if (!repair) return;
@@ -1117,7 +1194,7 @@ export function RepairPageClient() {
     <button
       type="button"
       className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
-      disabled={readOnly}
+      disabled={readOnly || loading || Boolean(pendingTransition)}
       onClick={() => toggleEditableSection(section)}
       aria-label={editableSections[section] ? 'Enregistrer' : 'Modifier'}
     >
@@ -1514,7 +1591,10 @@ export function RepairPageClient() {
                   onSelectionChange={handleReplacedPartsSelectionChange}
                   onQuantityChange={handleUpdateReplacedPartQuantity}
                   onDelete={handleDeleteReplacedPart}
+                  onSaveUnique={handleSaveUniquePart}
+                  onPickCatalog={handlePickCatalogPart}
                   readOnly={readOnly}
+                  saving={loading || Boolean(pendingTransition)}
                 />
                 <div className="flex items-baseline gap-2 text-sm">
                   <span className="font-medium text-muted-foreground">

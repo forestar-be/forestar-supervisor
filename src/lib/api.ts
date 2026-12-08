@@ -9,6 +9,7 @@ import { API_URL, getSessionClient, SSO_ENABLED } from './session';
 import type {
   ArchiveFilter,
   ConfigElement,
+  Client,
   DolibarrBankAccount,
   InstallationPreparationText,
   MachineRepair,
@@ -17,6 +18,7 @@ import type {
   MachineRepairListItemFromApi,
   RelatedRepair,
   RepairForInvoice,
+  SavedRepairPart,
   ServiceInvoice,
   ServiceInvoiceItemConfig,
 } from './types';
@@ -141,7 +143,12 @@ export const fetchRepairById = (id: string, token: string) =>
   apiRequest(`/supervisor/machine-repairs/${id}`, 'GET', token);
 
 export const updateRepair = (token: string, id: string, data: unknown) =>
-  apiRequest(`/supervisor/machine-repairs/${id}`, 'PATCH', token, data);
+  apiRequest<{ client: Client; replaced_part_list: SavedRepairPart[] }>(
+    `/supervisor/machine-repairs/${id}`,
+    'PATCH',
+    token,
+    data,
+  );
 
 /** Suppression définitive : `confirm` doit valoir le numéro de la fiche. */
 export const deleteRepair = (token: string, id: string) =>

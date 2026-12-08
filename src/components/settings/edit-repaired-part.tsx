@@ -211,7 +211,7 @@ export default function EditRepairedPart() {
       <ConfirmDialog
         open={toDelete !== null}
         title="Supprimer la pièce"
-        message={`Voulez-vous vraiment supprimer la pièce ${toDelete?.name ?? ''} ?`}
+        message={`Voulez-vous vraiment supprimer la pièce ${toDelete?.name ?? ''} ? Les fiches qui l’utilisent la gardent, avec leur prix.`}
         type="delete"
         confirmText="Supprimer"
         isLoading={deleting}

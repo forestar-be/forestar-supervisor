@@ -1,39 +1,39 @@
 'use client';
 
-import { Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { Button, MultiCombobox, QuantityStepper } from '@forestar-be/ui';
-import type { MachineRepair, ReplacedPart } from '@/lib/types';
-import { possibleReplacedPartToString } from '@/lib/single-repair';
+import {
+  catalogPartToString,
+  REPAIR_PART_QUANTITY,
+  type RepairPartLine,
+} from '@forestar-be/core/atelier';
+
+import type { RepairPart, ReplacedPart } from '@/lib/types';
+import { repairPartKey } from './repair-parts';
+import { UniquePartDialog } from './unique-part-dialog';
 
 interface ReplacedPartsSectionProps {
-  values: MachineRepair['replaced_part_list'];
+  values: RepairPart[];
   possibleValues: ReplacedPart[];
-  /** Section « Informations techniques » en édition : montre le sélecteur d'ajout. */
   editable: boolean;
   onSelectionChange: (names: string[]) => void;
-  onQuantityChange: (
-    replacedPart: MachineRepair['replaced_part_list'][number],
+  onQuantityChange: (part: RepairPart, quantity: number) => void;
+  onDelete: (part: RepairPart) => void;
+  onSaveUnique: (
+    part: RepairPartLine,
+    addToCatalog: boolean,
+    existing?: RepairPart,
+  ) => Promise<boolean>;
+  onPickCatalog: (
+    part: ReplacedPart,
     quantity: number,
-  ) => void;
-  onDelete: (replacedPartName: string) => void;
-  /**
-   * Fiche archivée (R001, D-18) : la quantité et la suppression restent
-   * rendues même hors édition de section — `editable` ne suffit pas.
-   */
+    existing?: RepairPart,
+  ) => Promise<boolean>;
   readOnly?: boolean;
+  saving?: boolean;
 }
 
-const MAX_QUANTITY = 10;
-
-/**
- * Pièces remplacées de la fiche réparation, portées de
- * `components/repair/ReplacedPartSelect.tsx`.
- *
- * L'ancien code ne restreignait la sélection qu'aux pièces répertoriées
- * (pas de saisie libre) : `MultiCombobox` sans `allowCustomValue`. La liste
- * ci-dessous (quantité, suppression) reste modifiable même hors du mode
- * édition de la section « Informations techniques », comme avant.
- */
 export function ReplacedPartsSection({
   values,
   possibleValues,
@@ -41,12 +41,18 @@ export function ReplacedPartsSection({
   onSelectionChange,
   onQuantityChange,
   onDelete,
+  onSaveUnique,
+  onPickCatalog,
   readOnly = false,
+  saving = false,
 }: ReplacedPartsSectionProps) {
+  const [dialog, setDialog] = useState<{ existing?: RepairPart } | null>(null);
   const options = possibleValues.map((part) => ({
     value: part.name,
-    label: possibleReplacedPartToString(part),
+    label: catalogPartToString(part),
   }));
+  const disabled = readOnly || saving;
+  const editedKey = dialog?.existing && repairPartKey(dialog.existing);
 
   return (
     <div className="my-4 flex flex-col gap-2">
@@ -54,23 +60,37 @@ export function ReplacedPartsSection({
         Pièces remplacées :
       </span>
       {editable && (
-        <MultiCombobox
-          options={options}
-          value={values.map((v) => v.replacedPart.name)}
-          onChange={onSelectionChange}
-          placeholder="Sélectionner des pièces"
-          searchPlaceholder="Rechercher une pièce…"
-          emptyMessage="Aucune pièce trouvée"
-          className="w-full max-w-md"
-        />
+        <div className="flex flex-wrap items-start gap-2">
+          <MultiCombobox
+            options={options}
+            value={values.flatMap(({ catalogPartName }) =>
+              catalogPartName === null ? [] : [catalogPartName],
+            )}
+            onChange={onSelectionChange}
+            placeholder="Sélectionner des pièces"
+            searchPlaceholder="Rechercher une pièce…"
+            emptyMessage="Aucune pièce trouvée"
+            className="w-full max-w-md"
+            disabled={disabled}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            disabled={disabled}
+            onClick={() => setDialog({})}
+          >
+            <Plus className="size-4" aria-hidden="true" />
+            Pièce unique
+          </Button>
+        </div>
       )}
       {values.length === 0 ? (
         <span className="text-sm text-muted-foreground">Aucune</span>
       ) : (
         <ul className="divide-y divide-border rounded-md border border-border">
-          {values.map((replacedPart) => (
+          {values.map((part) => (
             <li
-              key={replacedPart.replacedPart.name}
+              key={repairPartKey(part)}
               className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
             >
               <div className="flex items-center gap-2">
@@ -78,28 +98,64 @@ export function ReplacedPartsSection({
                   type="button"
                   variant="ghost"
                   size="icon-sm"
-                  aria-label={`Supprimer ${replacedPart.replacedPart.name}`}
-                  disabled={readOnly}
-                  onClick={() => onDelete(replacedPart.replacedPart.name)}
+                  aria-label={`Supprimer ${part.name}`}
+                  disabled={disabled}
+                  onClick={() => onDelete(part)}
                 >
-                  <Trash2 className="size-4 text-destructive" />
+                  <Trash2
+                    className="size-4 text-destructive"
+                    aria-hidden="true"
+                  />
                 </Button>
                 <span className="text-sm">
-                  {replacedPart.replacedPart.name} —{' '}
-                  {replacedPart.replacedPart.price}€
+                  {part.name} — {part.unitPrice}€
                 </span>
+                {part.catalogPartName === null && (
+                  <>
+                    <span className="rounded border border-border px-1.5 text-xs text-muted-foreground">
+                      Unique
+                    </span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Modifier ${part.name}`}
+                      disabled={disabled}
+                      onClick={() => setDialog({ existing: part })}
+                    >
+                      <Pencil className="size-4" aria-hidden="true" />
+                    </Button>
+                  </>
+                )}
               </div>
               <QuantityStepper
-                value={replacedPart.quantity}
-                min={1}
-                max={MAX_QUANTITY}
-                disabled={readOnly}
-                label={`Quantité de ${replacedPart.replacedPart.name}`}
-                onChange={(quantity) => onQuantityChange(replacedPart, quantity)}
+                value={part.quantity}
+                min={REPAIR_PART_QUANTITY.min}
+                max={REPAIR_PART_QUANTITY.max}
+                disabled={disabled}
+                label={`Quantité de ${part.name}`}
+                onChange={(quantity) => onQuantityChange(part, quantity)}
               />
             </li>
           ))}
         </ul>
+      )}
+      {dialog && !readOnly && (
+        <UniquePartDialog
+          initial={dialog.existing}
+          otherLines={values.filter(
+            (part) => repairPartKey(part) !== editedKey,
+          )}
+          catalog={possibleValues}
+          busy={saving}
+          onClose={() => setDialog(null)}
+          onSubmit={(part, addToCatalog) =>
+            onSaveUnique(part, addToCatalog, dialog.existing)
+          }
+          onPickCatalog={(part, quantity) =>
+            onPickCatalog(part, quantity, dialog.existing)
+          }
+        />
       )}
     </div>
   );

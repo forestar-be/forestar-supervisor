@@ -1,6 +1,18 @@
+import type { RepairPartLine } from '@forestar-be/core/atelier';
 import type { PublicClient } from '@forestar-be/core/clients';
 
 export type ReplacedPart = { name: string; price: number };
+
+export type SavedRepairPart = RepairPartLine & {
+  id: number;
+  catalogPartName: string | null;
+};
+export type RepairPartDraft = RepairPartLine & {
+  key: string;
+  catalogPartName: string | null;
+  addToCatalog?: boolean;
+};
+export type RepairPart = SavedRepairPart | RepairPartDraft;
 
 export type ConfigElement = {
   key: string;
@@ -33,10 +45,7 @@ export interface MachineRepair {
   fault_description: string;
   start_timer: Date | null;
   working_time_in_sec: number;
-  replaced_part_list: {
-    quantity: number;
-    replacedPart: ReplacedPart;
-  }[];
+  replaced_part_list: RepairPart[];
   state: string | null;
   createdAt: string;
   imageUrls: string[];
@@ -127,8 +136,9 @@ export interface RelatedRepair {
 
 export type MachineRepairFromApi = Omit<
   MachineRepair,
-  'start_timer' | 'client_call_times'
+  'start_timer' | 'client_call_times' | 'replaced_part_list'
 > & {
+  replaced_part_list: SavedRepairPart[];
   start_timer: string | null;
   client_call_times: string[];
   machine_type_name: string;
