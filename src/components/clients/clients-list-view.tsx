@@ -20,7 +20,9 @@ const DEFAULT_TABLE_STATE: DataTableState = {
 };
 
 /**
- * `/clients` (R009-S03, AC-01) : liste des clients Forestar. Le tableau, la
+ * `/clients` (R009-S03, AC-01) : liste des clients Forestar. Entrée dans la
+ * recherche ouvre la seule fiche qui correspond exactement (numéro, code
+ * client, téléphone complet : FORESTAR-249). Le tableau, la
  * recherche (nom sans accents, téléphone, e-mail : faite par le serveur, une
  * seule règle, D-20) et la récupération viennent de `@forestar-be/core` et
  * `@forestar-be/ui` ; l'atelier n'ajoute que ses colonnes de passages et les
@@ -52,10 +54,11 @@ export default function ClientsListView() {
         search={list.query}
         onSearchChange={list.setQuery}
         onRowClick={(row) => router.push(`/clients/${row.id}`)}
+        exactMatch={list.exactMatch}
         extraColumns={ATELIER_CLIENT_COLUMNS}
         state={tableState}
         onStateChange={setTableState}
-        labels={{ search: 'Nom, téléphone ou email' }}
+        labels={{ search: 'Nom, téléphone, e-mail ou n° client' }}
       />
     </div>
   );

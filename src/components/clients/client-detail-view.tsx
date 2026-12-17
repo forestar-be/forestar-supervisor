@@ -4,7 +4,11 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { SearchX } from 'lucide-react';
-import { buildClientRecap, clientDisplayName } from '@forestar-be/core/clients';
+import {
+  buildClientRecap,
+  clientDisplayName,
+  clientNumberLabel,
+} from '@forestar-be/core/clients';
 import { useClientDetail } from '@forestar-be/core/clients/react';
 import {
   Button,
@@ -101,7 +105,23 @@ export default function ClientDetailView() {
 
       <PageHeader
         title={clientDisplayName(client) || 'Client'}
-        description={`Client n° ${client.id}`}
+        description={
+          // FORESTAR-249 : numéro de fiche, code client Dolibarr, numéros
+          // absorbés par une fusion (toujours valables), et l'ancien numéro
+          // demandé quand il a ouvert cette fiche.
+          [
+            clientNumberLabel(client.id),
+            client.code,
+            client.formerNumbers?.length
+              ? `ancien${client.formerNumbers.length > 1 ? 's' : ''} n° ${client.formerNumbers.join(', ')}`
+              : null,
+            client.redirectedFrom
+              ? `le n° ${client.redirectedFrom} a été fusionné dans cette fiche`
+              : null,
+          ]
+            .filter(Boolean)
+            .join(' · ')
+        }
         actions={
           <Button variant="outline" onClick={() => setSearching(true)}>
             Fusionner avec une autre fiche
