@@ -58,7 +58,6 @@ export default function ClientsListView() {
         extraColumns={ATELIER_CLIENT_COLUMNS}
         state={tableState}
         onStateChange={setTableState}
-        labels={{ search: 'Nom, téléphone, e-mail ou n° client' }}
       />
     </div>
   );

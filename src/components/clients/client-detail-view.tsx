@@ -7,7 +7,7 @@ import { SearchX } from 'lucide-react';
 import {
   buildClientRecap,
   clientDisplayName,
-  clientNumberLabel,
+  clientReferenceLine,
 } from '@forestar-be/core/clients';
 import { useClientDetail } from '@forestar-be/core/clients/react';
 import {
@@ -110,8 +110,7 @@ export default function ClientDetailView() {
           // absorbés par une fusion (toujours valables), et l'ancien numéro
           // demandé quand il a ouvert cette fiche.
           [
-            clientNumberLabel(client.id),
-            client.code,
+            clientReferenceLine(client),
             client.formerNumbers?.length
               ? `ancien${client.formerNumbers.length > 1 ? 's' : ''} n° ${client.formerNumbers.join(', ')}`
               : null,
